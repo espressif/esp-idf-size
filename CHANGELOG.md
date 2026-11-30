@@ -1,3 +1,22 @@
+## v2.4.0 (2026-11-30)
+
+### ✨ New Features
+
+- detect the target from the peripherals linker script *(Frantisek Hrbata - f4c5445)*
+- add the --target option *(Frantisek Hrbata - ac79d55)*
+
+### 🐛 Bug Fixes
+
+- use the ELF file passed to memorymap.get() *(Frantisek Hrbata - 21ff65a)*
+- report input sections without ELF symbols as symbols *(Frantisek Hrbata - 9f55ac5)*
+- accept the load address of an output section in the map file *(Frantisek Hrbata - 6a1c524)*
+- assign the ULP memory at address 0x0 to RTC SLOW *(Frantisek Hrbata - 51c9bbf)*
+- do not warn when the map file has no target *(Frantisek Hrbata - 53bd653)*
+- report sections with the same abbreviated name under full names *(Frantisek Hrbata - efa537a)*
+- use the ELF file located next to the map file *(Frantisek Hrbata - cb30dbf)*
+- Declare the license without deprecated metadata *(Peter Dragun - eebabe4)*
+
+
 ## v2.3.2 (2026-09-30)
 
 ### 🐛 Bug Fixes

@@ -34,7 +34,11 @@ jobs:
 
       - name: Generate changelog
         run: |
-          cz changelog ${{ steps.get_version.outputs.VERSION }} --file-name changelog_body.md
+          # "cz changelog <version>" finds the previous tag by creation date. This is
+          # wrong when that tag is on another branch (master and legacy-1.x).
+          # Find the previous tag in the history of the released commit instead.
+          previous_tag=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^")
+          cz changelog --start-rev "${previous_tag}" --file-name changelog_body.md
           cat changelog_body.md
 
       - name: Create release
