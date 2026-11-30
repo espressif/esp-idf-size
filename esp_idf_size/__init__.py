@@ -3,7 +3,7 @@
 
 """Package responsible for analyzing the binary size of firmware in ESP-IDF projects."""
 
-__version__ = '2.3.2'
+__version__ = '2.4.0'
 
 from . import log, memorymap
 
