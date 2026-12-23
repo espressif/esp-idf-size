@@ -16,6 +16,13 @@ class MapFileException(FatalError):
 class MapFile:
     # Explicit bytes of data in output section
     EXPLICIT_BYTES = ['BYTE', 'SHORT', 'LONG', 'QUAD', 'SQUAD']
+    # Input section single-line format: <name> <hex_address> <hex_size> <archive/object_file>
+    # Both the section name and archive path may contain spaces.
+    INPUT_SECTION_RE = re.compile(r'^(.+?)\s+(0x[0-9a-fA-F]+)\s+(0x[0-9a-fA-F]+)\s+(.+)$')
+    # Output section single-line format: <name> <hex_address> <hex_size> [load address <hex_address>]
+    OUTPUT_SECTION_RE = re.compile(
+        r'^(.+?)\s+(0x[0-9a-fA-F]+)\s+(0x[0-9a-fA-F]+)(?:\s+load address\s+0x[0-9a-fA-F]+)?$'
+    )
 
     def __init__(self, fn: str) -> None:
         self.fn = fn
@@ -215,6 +222,12 @@ class MapFile:
              .rodata.str1.1
                             0x0000000000402013       0x12 test2.o
             """
+            if input_section['address'] is None:
+                raise MapFileException(
+                    f'unexpected format of input section "{input_section["name"]}" '
+                    f'in "Linker script and memory map" section in "{self.fn}" map file'
+                )
+
             if not output_section['input_sections']:
                 output_section['input_sections'].append(input_section)
                 return
@@ -312,21 +325,18 @@ class MapFile:
                         'object_file': '',
                         'fill': 0,
                     }
-                    # The archive path in the input section might contain spaces.
-                    split = line.split(maxsplit=3)
-                    if len(split) == 1:
-                        # Same as for output section. We have just the name and the rest is on the next line.
-                        input_section['name'] = split[0]
-                    elif len(split) == 4:
-                        input_section['name'] = split[0]
-                        input_section['address'] = int(split[1], 0)
-                        input_section['size'] = int(split[2], 0)
-                        input_section['archive'], input_section['object_file'] = self._get_archive_object_file(split[3])
-                    else:
-                        raise MapFileException(
-                            f'unexpected format of input section "{line}" at line {ln + 1} '
-                            f'in "Linker script and memory map" section in "{self.fn}" map file'
+                    # Both the input section name and the archive path in the input section might contain spaces.
+                    match = self.INPUT_SECTION_RE.match(line)
+                    if match:
+                        input_section['name'] = match.group(1)
+                        input_section['address'] = int(match.group(2), 0)
+                        input_section['size'] = int(match.group(3), 0)
+                        input_section['archive'], input_section['object_file'] = self._get_archive_object_file(
+                            match.group(4)
                         )
+                    else:
+                        # Same as for output section. We have just the name and the rest is on the next line.
+                        input_section['name'] = line
 
                 elif in_input_section:
                     if input_section['address'] is None:
@@ -391,18 +401,14 @@ class MapFile:
                     'input_sections': [],
                 }
 
-                split = self._strip_load_address(line.split())
-                if len(split) == 1:
-                    output_section['name'] = split[0]
-                elif len(split) == 3:
-                    output_section['name'] = split[0]
-                    output_section['address'] = int(split[1], 0)
-                    output_section['size'] = int(split[2], 0)
+                line = line.strip()
+                match = self.OUTPUT_SECTION_RE.match(line)
+                if match:
+                    output_section['name'] = match.group(1)
+                    output_section['address'] = int(match.group(2), 0)
+                    output_section['size'] = int(match.group(3), 0)
                 else:
-                    raise MapFileException(
-                        f'unexpected format of output section "{line}" at line {ln + 1} '
-                        f'in "Linker script and memory map" section in "{self.fn}" map file'
-                    )
+                    output_section['name'] = line
 
         if not found:
             raise MapFileException('cannot parse "Linker script and memory map" section in "{self.fn}" map file')

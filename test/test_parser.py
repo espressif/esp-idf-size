@@ -119,3 +119,88 @@ def test_parser_target_from_peripherals(lines: str, target: str) -> None:
     map_file = mapfile.MapFile(str(map_fn))
 
     assert map_file.target == target
+
+
+INPUT_SECTION_SPACES_MAP = """\
+Memory Configuration
+
+Name             Origin             Length             Attributes
+flash            0x42000000         0x00100000         xr
+*default*        0x00000000         0xffffffff
+
+Linker script and memory map
+
+.flash.text     0x42000000       0x50
+ *(.literal .literal.* .text .text.*)
+ .literal.long_section_name((func 'cb')).handler
+                0x42000000       0x20 esp-idf/main/libmain.a(app.o)
+ .text.foo (bar) 0x42000020       0x30 /path with spaces/libmain.a(app.o)
+
+.orphan (one)   0x42000050       0x10 load address 0x42000050
+ .orphan (one)  0x42000050       0x10 esp-idf/main/libmain.a(app.o)
+
+.orphan.long (two)
+                0x42000060       0x10
+ .orphan.long (two)
+                0x42000060       0x10 esp-idf/main/libmain.a(app.o)
+
+OUTPUT(app.elf elf32-xtensa-le)
+"""
+
+
+def test_parser_section_names_with_spaces() -> None:
+    # Output and input section names may legitimately contain spaces in both wrapped
+    # two-line and single-line formats, and may coexist with archive paths containing spaces.
+    tmp_dir = TemporaryDirectory()
+    map_fn = Path(tmp_dir.name) / 'app.map'
+    map_fn.write_text(INPUT_SECTION_SPACES_MAP)
+
+    map_file = mapfile.MapFile(str(map_fn))
+    map_file.validate()
+
+    assert [(s['name'], s['address'], s['size']) for s in map_file.sections] == [
+        ('.flash.text', 0x42000000, 0x50),
+        ('.orphan (one)', 0x42000050, 0x10),
+        ('.orphan.long (two)', 0x42000060, 0x10),
+    ]
+    in_secs = map_file.sections[0]['input_sections']
+    assert [(s['name'], s['address'], s['size'], s['archive'], s['object_file']) for s in in_secs] == [
+        (
+            ".literal.long_section_name((func 'cb')).handler",
+            0x42000000,
+            0x20,
+            'esp-idf/main/libmain.a',
+            'app.o',
+        ),
+        (
+            '.text.foo (bar)',
+            0x42000020,
+            0x30,
+            '/path with spaces/libmain.a',
+            'app.o',
+        ),
+    ]
+
+
+def test_parser_malformed_input_section() -> None:
+    malformed_map = """\
+Memory Configuration
+
+Name             Origin             Length             Attributes
+ram              0x00000000         0x00001000         rw
+*default*        0x00000000         0xffffffff
+
+Linker script and memory map
+
+.text           0x00000000       0x80
+ .text 0x00000000 0x80
+ .text.next     0x00000000       0x80 main.o
+
+OUTPUT(app.elf elf32-littleriscv)
+"""
+    tmp_dir = TemporaryDirectory()
+    map_fn = Path(tmp_dir.name) / 'malformed.map'
+    map_fn.write_text(malformed_map)
+
+    with pytest.raises(mapfile.MapFileException, match='unexpected format of input section'):
+        mapfile.MapFile(str(map_fn))
